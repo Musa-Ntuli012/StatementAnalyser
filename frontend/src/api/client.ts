@@ -1,0 +1,13 @@
+export class ApiError extends Error{constructor(public status:number,message:string,public requestId?:string){super(message)}}
+export async function api<T>(path:string,init:RequestInit={}):Promise<T>{const response=await fetch(`/api/v1${path}`,{credentials:'include',...init,headers:{...(init.body instanceof FormData?{}:{'Content-Type':'application/json'}),...init.headers}});if(!response.ok){let detail='Something went wrong';try{const body=await response.json() as {detail?:string};detail=body.detail??detail}catch{}throw new ApiError(response.status,detail,response.headers.get('X-Request-ID')??undefined)}if(response.status===204)return undefined as T;return response.json() as Promise<T>}
+export type User={id:string;email:string;display_name:string};export type Account={id:string;name:string;kind:string;bank_label:string};
+export type Summary={month:string;money_in_cents:number;money_out_cents:number;net_cents:number;fees_cents:number};
+export type Breakdown={category:string;amount_cents:number};export type Transaction={id:string;posted_on:string;amount_cents:number;raw_description:string;clean_description:string;category_id:string|null;category_source:string;confidence:number|null;category_explanation:string|null;needs_review:boolean};
+export type TransactionPage={items:Transaction[];total:number;page:number;page_size:number};export type Category={id:string;name:string;slug:string;colour:string;is_system:boolean};
+export type Rule={id:string;name:string;category_id:string;match_type:string;pattern:string;priority:number;is_active:boolean};
+export type Recurring={merchant:string;typical_amount_cents:number;frequency_days:number;next_expected_on:string;occurrence_count:number;price_change_percent:number|null;explanation:string};
+export type Anomaly={transaction_id:string;amount_cents:number;merchant:string;severity:string;explanation:string};
+export type Trend={month:string;money_in_cents:number;money_out_cents:number;net_cents:number;fees_cents:number};
+export type ModelVersion={id:string;version:number;training_rows:number;accuracy_percent:number;macro_f1_percent:number;labels:string[];is_active:boolean;created_at:string};
+export type Job={id:string;kind:string;status:'queued'|'running'|'completed'|'failed';progress:number;result:Record<string,unknown>|null;error_code:string|null;created_at:string};
+export async function waitForJob(id:string,onProgress?:(job:Job)=>void):Promise<Job>{for(let attempt=0;attempt<120;attempt++){const job=await api<Job>(`/jobs/${id}`);onProgress?.(job);if(job.status==='completed')return job;if(job.status==='failed')throw new Error('Background analysis failed');await new Promise(resolve=>setTimeout(resolve,500))}throw new Error('Background analysis is taking longer than expected')}

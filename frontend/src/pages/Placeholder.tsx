@@ -1,0 +1,1 @@
+export function Placeholder({title,description}:Readonly<{title:string;description:string}>){return <><div className="page-head"><div><p className="eyebrow">ANALYSIS</p><h1>{title}</h1><p>{description}</p></div></div><div className="card empty"><span>○</span><h2>Ready for your data</h2><p>Import statements or generate demo data to populate this view.</p></div></>}
