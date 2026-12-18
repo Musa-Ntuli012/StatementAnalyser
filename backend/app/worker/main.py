@@ -18,8 +18,9 @@ log=structlog.get_logger();settings=get_settings()
 async def maintenance()->None:
     async with SessionFactory() as db:
         cutoff=datetime.now(UTC)-timedelta(hours=24)
-        old_imports=select(StatementImport.id).where(StatementImport.updated_at<cutoff,StatementImport.status.in_(["confirmed","rolled_back","failed"]))
-        await db.execute(delete(ImportRow).where(ImportRow.import_id.in_(old_imports)))
+        completed_imports=select(StatementImport.id).where(StatementImport.updated_at<cutoff,StatementImport.status.in_(["confirmed","rolled_back","failed"]))
+        await db.execute(delete(ImportRow).where(ImportRow.import_id.in_(completed_imports)))
+        await db.execute(delete(StatementImport).where(StatementImport.updated_at<cutoff,StatementImport.status.in_(["uploaded","previewed"])))
         await db.execute(delete(Session).where(Session.expires_at<datetime.now(UTC)))
         await clear_old_attempts(db)
         await db.commit()

@@ -32,6 +32,7 @@ class ColumnMapping:
 class PreviewResult:
     statement_import: StatementImport
     sample_rows: list[ImportRow]
+    warning_count: int
 
 
 def decode_csv(content: bytes) -> str:
@@ -83,7 +84,7 @@ def parse_row(row: dict[str, str], mapping: ColumnMapping) -> tuple[dict[str, ob
             return {"posted_on": posted_on.isoformat(), "description": description, "amount_cents": amount}, "bad_balance"
     return {"posted_on": posted_on.isoformat(), "description": description, "amount_cents": amount, "balance_cents": balance}, None
 
-async def stage_import(db: AsyncSession, *, user_id: UUID, account_id: UUID, file_name: str, content: bytes, mapping: ColumnMapping) -> PreviewResult:
+async def stage_import(db: AsyncSession, *, user_id: UUID, account_id: UUID, file_name: str, content: bytes, mapping: ColumnMapping, source_sha256: str | None = None, adapter_id: str = "generic") -> PreviewResult:
     account = await db.scalar(select(Account).where(Account.id == account_id, Account.user_id == user_id))
     if account is None:
         raise ImportError("Account not found")
@@ -97,11 +98,11 @@ async def stage_import(db: AsyncSession, *, user_id: UUID, account_id: UUID, fil
     required.update([mapping.amount] if mapping.amount else [name for name in (mapping.debit, mapping.credit) if name])
     if not required.issubset(headers):
         raise ImportError(f"Missing mapped columns: {', '.join(sorted(required - set(headers)))}")
-    file_hash = hashlib.sha256(content).hexdigest()
+    file_hash = source_sha256 or hashlib.sha256(content).hexdigest()
     existing = await db.scalar(select(StatementImport).where(StatementImport.user_id == user_id, StatementImport.file_sha256 == file_hash, StatementImport.status != "rolled_back"))
     if existing:
         raise ImportError("This file has already been imported or previewed")
-    item = StatementImport(user_id=user_id, account_id=account_id, file_name=file_name, file_sha256=file_hash, adapter_id="generic", status="uploaded", row_count=len(rows), new_count=0, duplicate_count=0, error_count=0, idempotency_key=None)
+    item = StatementImport(user_id=user_id, account_id=account_id, file_name=file_name, file_sha256=file_hash, adapter_id=adapter_id, status="uploaded", row_count=len(rows), new_count=0, duplicate_count=0, error_count=0, idempotency_key=None)
     db.add(item); await db.flush()
     fingerprints = set((await db.scalars(select(Transaction.fingerprint).where(Transaction.user_id == user_id, Transaction.account_id == account_id))).all())
     staged: list[ImportRow] = []; seen = set(fingerprints); new_count = duplicate_count = error_count = 0
@@ -116,7 +117,7 @@ async def stage_import(db: AsyncSession, *, user_id: UUID, account_id: UUID, fil
         staged.append(ImportRow(import_id=item.id, user_id=user_id, row_number=number, raw=raw, parsed=parsed, state=state, error_code=error, error_message=None))
     db.add_all(staged); item.status="previewed"; item.new_count=new_count; item.duplicate_count=duplicate_count; item.error_count=error_count
     await db.commit()
-    return PreviewResult(item, staged[:20])
+    return PreviewResult(item, staged[:20], sum(1 for row in staged if row.raw.get("Extraction Confidence") == "check"))
 
 async def confirm_import(db: AsyncSession, *, user_id: UUID, import_id: UUID, idempotency_key: str) -> StatementImport:
     item = await db.scalar(select(StatementImport).where(StatementImport.id == import_id, StatementImport.user_id == user_id).with_for_update())

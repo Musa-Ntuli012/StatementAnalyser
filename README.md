@@ -279,9 +279,25 @@ make lint
 
 The exact latest results and known environment limitations are recorded in [`docs/VERIFICATION.md`](docs/VERIFICATION.md).
 
-# CSV support
+# Statement file support
 
-The importer accepts one text CSV up to 10 MB. Supported encodings are UTF-8, UTF-8 with BOM and Windows-1252. Delimiters can be comma, semicolon, tab or pipe.
+The importer accepts CSV and PDF statement files up to 10 MB.
+
+## PDF statements
+
+PDF processing stays inside the backend container. Selectable text is extracted directly. Fully scanned pages and pages whose selectable layer contains no transactions are rendered locally and processed with Tesseract OCR. No document pages, passwords or extracted text are sent to an external service.
+
+The first named PDF adapter targets common Standard Bank transaction layouts. It recognises transaction dates, multiline descriptions, debit and credit columns, balances, year boundaries and source page numbers. Unknown layouts use the generic PDF label and every extracted row requires review. OCR uses word coordinates and confidence filtering, with coordinate based table reconstruction before line parsing fallback.
+
+The staged preview identifies the selected adapter and whether OCR was used. Users can browse all rows, filter warnings, correct extracted values and discard an unconfirmed preview. OCR and generic PDF rows require explicit review acceptance, which is enforced by both the interface and API. Corrected rows are fingerprinted again so duplicate safeguards remain active.
+
+Password protected PDFs can be imported by entering the document password in the import form. The password is used only during extraction and is never stored. Limits include 10 MB per file, 30 PDF pages, 10 OCR pages, bounded page dimensions and a 30 second Tesseract timeout per OCR page. Because bank layouts change, always compare warning rows with the original statement before confirmation. A PDF with an unsupported layout is rejected instead of importing uncertain rows silently.
+
+Docker installs Poppler and Tesseract automatically. Native backend development requires both tools to be installed separately and available on the system path.
+
+## CSV statements
+
+The CSV importer accepts one text CSV up to 10 MB. Supported encodings are UTF-8, UTF-8 with BOM and Windows-1252. Delimiters can be comma, semicolon, tab or pipe.
 
 Supported money examples include:
 

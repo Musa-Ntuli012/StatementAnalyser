@@ -2,6 +2,8 @@
 import re
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 
+MAX_ABS_CENTS = 9_000_000_000_000_000_000
+
 
 class MoneyParseError(ValueError):
     pass
@@ -30,6 +32,8 @@ def parse_zar_cents(raw: str) -> int:
         cents = int((Decimal(normalised) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_EVEN))
     except (InvalidOperation, ValueError) as exc:
         raise MoneyParseError("Invalid amount") from exc
+    if abs(cents) > MAX_ABS_CENTS:
+        raise MoneyParseError("Amount is outside the supported range")
     return -abs(cents) if is_negative else cents
 
 def format_zar(cents: int) -> str:
